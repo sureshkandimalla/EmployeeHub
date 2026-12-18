@@ -13,6 +13,7 @@ import ProjectOnBoardingForm from "../OnBoardingComponent/ProjectOnBoarding";
 import NewCustomer from "../Customer/NewCustomer";
 import GridToolbar from "../Utils/GridToolbar";
 import { getCellCopyContextMenuItems, gridPopupParent } from "../Utils/agGridCellCopy";
+import { dedupeProjectRows } from "../Utils/projectRows";
 
 const ProjectGrid = ({ employeeId, customerId, isCollapsed }) => {
   const [searchText, setSearchText] = useState("");
@@ -131,7 +132,13 @@ const ProjectGrid = ({ employeeId, customerId, isCollapsed }) => {
   }, []);
 
   const flattenObject = (data) => {
-    let updatedData = data?.map((dataObj) => {
+    // Both projectsByEmployeeId and projectsByCustomerId are one row per
+    // (project, work order) — a project with several work orders (e.g. one
+    // ending 9/30, its replacement starting 10/1) comes back as two rows
+    // for the same projectId. Dedupe to each project's one effective work
+    // order first (see Utils/projectRows.js) so this grid doesn't list the
+    // same project twice.
+    let updatedData = dedupeProjectRows(data).map((dataObj) => {
       return {
         ...dataObj,
       };

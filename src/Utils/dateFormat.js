@@ -48,3 +48,14 @@ export const parseLocalDateSafe = (isoDateString) => {
   const date = new Date(year, month - 1, day);
   return isNaN(date) ? null : date;
 };
+
+// Today as a "yyyy-MM-dd" string built from local Y/M/D components, for
+// callers that compare against stored "yyyy-MM-dd" dates. `new Date()
+// .toISOString()` would give the *UTC* day, which is already tomorrow for
+// anyone east of UTC late in the day (and still yesterday west of it early on).
+export const todayLocalISO = () => {
+  const now = new Date();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${mm}-${dd}`;
+};

@@ -12,6 +12,7 @@ import { formatMonthYear, formatDate, formatDateMDY } from "../Utils/dateFormat"
 import { sizeColumnsForHeader } from "../Utils/agGridColumnSizing";
 import GridToolbar from "../Utils/GridToolbar";
 import { getCellCopyContextMenuItems } from "../Utils/agGridCellCopy";
+import { dedupeProjectRows } from "../Utils/projectRows";
 
 // One grid, two categories ("Projects" and "Payments"), grouped/collapsed
 // under a single "Category" column. Not every column applies to every
@@ -47,7 +48,15 @@ export default function FinalReportDetails({ employeeId }) {
   }, [employeeId]);
 
   const fetchProjectRows = async () => {
-    const { data: projects } = await axios.get(API_ENDPOINTS.projectsByEmployeeId(employeeId));
+    const { data } = await axios.get(API_ENDPOINTS.projectsByEmployeeId(employeeId));
+    // projectsByEmployeeId is one row per (project, work order) — a project
+    // with several work orders (e.g. one ending 9/30, its replacement
+    // starting 10/1) comes back as two rows for the same projectId. Left
+    // as-is, this would both show the project twice in the grid below and
+    // fetch/sum its bills twice (same getBillsForProject result both
+    // times), double-counting Income/Hours. Dedupe to each project's one
+    // effective work order first (see Utils/projectRows.js).
+    const projects = dedupeProjectRows(data || []);
 
     return Promise.all(
       (projects || []).map(async (project) => {

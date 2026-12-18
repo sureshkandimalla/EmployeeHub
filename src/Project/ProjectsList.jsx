@@ -29,6 +29,7 @@ import NotesModal from "../Notes/NotesModal";
 import { buildRowActions } from "../Notes/rowActions";
 import GridToolbar from "../Utils/GridToolbar";
 import { formatDateMDY } from "../Utils/dateFormat";
+import { dedupeProjectRows } from "../Utils/projectRows";
 import { getCellCopyContextMenuItems } from "../Utils/agGridCellCopy";
 import AuthContext from "../Authentication/Context/AuthContext";
 import { ROLES } from "../Utils/roleAccess";
@@ -49,8 +50,9 @@ const ProjectList = ({ projectsList, isCollapsed, onRefresh, onEditProject }) =>
   const [pinnedTopRowData, setPinnedTopRowData] = useState([]);
   const [modifiedRows, setModifiedRows] = useState({});
   // Purchase Orders live on the work order (Wage), not the project — a
-  // project with several work orders has a PO per work order. Here we show
-  // the most recent work order's PO as "the" project PO; the WorkOrders tab
+  // project with several work orders has a PO per work order. Each row here
+  // is a project's effective work order (Utils/projectRows.js), so this shows
+  // that work order's PO as "the" project PO; the WorkOrders tab
   // (WorkOrderDetails.jsx) shows every work order's own PO individually.
   const [poDocByWageId, setPoDocByWageId] = useState({});
   const [poModalWageId, setPoModalWageId] = useState(null);
@@ -93,21 +95,6 @@ const ProjectList = ({ projectsList, isCollapsed, onRefresh, onEditProject }) =>
   };
 
   useEffect(fetchPoDocuments, []);
-
-  // getProjects returns one flattened row per (project, work order) pair, so
-  // a multi-work-order project spans several rows here, each with its own
-  // wageId. Group them back by projectId and keep the highest wageId (the
-  // most recently created work order) as "the" work order for that project.
-  const latestWageIdByProject = React.useMemo(() => {
-    const byProject = {};
-    (rowData || []).forEach((row) => {
-      if (!row.projectId || !row.wageId) return;
-      if (!byProject[row.projectId] || row.wageId > byProject[row.projectId]) {
-        byProject[row.projectId] = row.wageId;
-      }
-    });
-    return byProject;
-  }, [rowData]);
 
   const onCellValueChanged = (params) => {
     const projectId = params.data?.projectId;
@@ -194,7 +181,16 @@ const ProjectList = ({ projectsList, isCollapsed, onRefresh, onEditProject }) =>
   };
 
   useEffect(() => {
-    setRowData((prevState) => (projectsList ? [...projectsList] : prevState));
+    // Dedupe defensively here (not just in each caller's own fetch) so this
+    // grid is correct no matter who feeds it — ProjectDashboard.jsx already
+    // dedupes before passing projectsList down, but CustomerFullDetailsComponent.jsx's
+    // own PROJECTS tab passes its getProjectsByCustomer result straight
+    // through. getProjects/getProjectsByCustomer are one row per (project,
+    // work order), so a project with several work orders (e.g. one ending
+    // 9/30, its replacement starting 10/1) would otherwise show here twice
+    // and have its bill rate counted twice in the Total/Filtered Total rows.
+    // dedupeProjectRows is a no-op on data that's already been deduped.
+    setRowData((prevState) => (projectsList ? dedupeProjectRows(projectsList) : prevState));
   }, [projectsList]);
 
   // Sums the same set of columns the bottom Total row uses, over whatever
@@ -552,13 +548,13 @@ const ProjectList = ({ projectsList, isCollapsed, onRefresh, onEditProject }) =>
         editable: false,
         cellRenderer: (params) => {
           if (!params.data || params.node.rowPinned) return null;
-          const wageId = latestWageIdByProject[params.data.projectId] ?? params.data.wageId;
+          const wageId = params.data.wageId;
           const doc = wageId ? poDocByWageId[wageId] : null;
           return (
             <Button
               type="text"
               icon={doc ? <FilePdfOutlined style={{ color: "#e64a3b" }} /> : <PlusCircleOutlined />}
-              title={doc ? "Open Purchase Order" : "Add Purchase Order (latest work order)"}
+              title={doc ? "Open Purchase Order" : "Add Purchase Order (effective work order)"}
               disabled={!wageId}
               onClick={() =>
                 doc ? openDocumentInNewTab(doc.id) : setPoModalWageId(wageId)
@@ -591,12 +587,12 @@ const ProjectList = ({ projectsList, isCollapsed, onRefresh, onEditProject }) =>
   // sizeColumnsForHeader returns a brand-new array/objects every call; memoize
   // it so AG Grid doesn't see a new columnDefs reference (and reset each
   // column's applied filter) on every re-render. Deps include canViewFinancials
-  // (changes which columns are even included) and latestWageIdByProject/
-  // poDocByWageId (read inside the PO column's cellRenderer closure, so a
-  // stale memo would freeze that cell on its first-render values).
+  // (changes which columns are even included) and poDocByWageId (read inside
+  // the PO column's cellRenderer closure, so a stale memo would freeze that
+  // cell on its first-render values).
   const sizedColumnDefs = useMemo(
     () => sizeColumnsForHeader(getColumnsDefList(true)),
-    [canViewFinancials, latestWageIdByProject, poDocByWageId],
+    [canViewFinancials, poDocByWageId],
   );
 
   return (

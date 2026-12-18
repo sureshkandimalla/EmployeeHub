@@ -5,6 +5,7 @@ import "react-datepicker/dist/react-datepicker.css";
 import "./Invoice.css";
 import API_ENDPOINTS from "../config";
 import { INVOICE_TERM_OPTIONS, computeInvoiceEndDate } from "../Utils/invoiceTerm";
+import { dedupeProjectRows } from "../Utils/projectRows";
 
 const NewInvoice = ({ onClose, employeeId, open }) => {
   const { Option } = Select;
@@ -53,7 +54,16 @@ const NewInvoice = ({ onClose, employeeId, open }) => {
       ]);
       setEmployeesData(getFlattenedData(employeesData));
       setCustomersData(getFlattenedData(customersData));
-      setProjectsData(getFlattenedData(projectsData));
+      // getProjects is one row per (project, work order) — a project with
+      // several work orders (e.g. one ending 9/30, its replacement starting
+      // 10/1) comes back as two rows for the same projectId. Left as-is, the
+      // Project dropdown below would list that project twice (same
+      // projectId used as the option key) and whichever row happened to
+      // come first in the response — not necessarily the one valid today —
+      // would win every projectId lookup, including the bill rate this form
+      // auto-fills. Dedupe to each project's one effective work order first
+      // (see Utils/projectRows.js).
+      setProjectsData(dedupeProjectRows(getFlattenedData(projectsData)));
     } catch (error) {
       console.error("Error fetching data:", error);
       Modal.error({

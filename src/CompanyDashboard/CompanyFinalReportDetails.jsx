@@ -13,6 +13,7 @@ import { sizeColumnsForHeader } from "../Utils/agGridColumnSizing";
 import { useFilteredTotalsRow } from "../Utils/useFilteredTotalsRow";
 import GridToolbar from "../Utils/GridToolbar";
 import { getCellCopyContextMenuItems } from "../Utils/agGridCellCopy";
+import { dedupeProjectRows } from "../Utils/projectRows";
 
 // Accounting-style negative display: (1,234.56) instead of -1,234.56, in red.
 const formatSignedCurrency = (value) => {
@@ -44,10 +45,18 @@ export default function CompanyFinalReportDetails() {
         ? `${employee.firstName || ""} ${employee.lastName || ""}`.trim()
         : employee.name || "";
 
-    const [{ data: projects }, { data: bills }] = await Promise.all([
+    const [{ data: rawProjects }, { data: bills }] = await Promise.all([
       axios.get(API_ENDPOINTS.projectsByEmployeeId(employee.employeeId)),
       axios.get(API_ENDPOINTS.getBillsForEmployee(employee.employeeId)),
     ]);
+    // projectsByEmployeeId is one row per (project, work order) — a project
+    // with several work orders (e.g. one ending 9/30, its replacement
+    // starting 10/1) comes back as two rows for the same projectId. Left
+    // as-is, the loop below would fetch and sum that project's invoices
+    // twice, double-counting Total Hours/Paid Hours/Total Invoice Amount
+    // (and everything derived from them, like Net). Dedupe to each
+    // project's one effective work order first (see Utils/projectRows.js).
+    const projects = dedupeProjectRows(rawProjects || []);
 
     let totalHours = 0;
     let paidHours = 0;

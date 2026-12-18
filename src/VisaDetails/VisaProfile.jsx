@@ -5,6 +5,7 @@ import { Card, Col, Descriptions, Form, message, Row, Select, Spin, Tag } from "
 import { GlobalOutlined, IdcardOutlined } from "@ant-design/icons";
 import API_ENDPOINTS from "../config";
 import { formatDateMDY } from "../Utils/dateFormat";
+import { dedupeProjectRows } from "../Utils/projectRows";
 import VisaFormModal from "./VisaFormModal";
 import PassportController from "../Passport/PassportController";
 import "./VisaProfile.css";
@@ -76,7 +77,13 @@ const VisaProfile = ({ employeeId, employee }) => {
       .then(([profileRes, passportRes, projectsRes]) => {
         setProfile(profileRes.data);
         setPassports(passportRes.data || []);
-        const projects = projectsRes.data || [];
+        // projectsByEmployeeId is one row per (project, work order) — a
+        // project with several work orders comes back as two rows for the
+        // same projectId, differing by which period is current. Dedupe to
+        // the one effective work order first (see Utils/projectRows.js) so
+        // this always reflects the project's current period, not whichever
+        // row happened to come first.
+        const projects = dedupeProjectRows(projectsRes.data || []);
         setActiveProject(projects.find((p) => p.status === "Active") || projects[0] || null);
         setSelectedVisaId(null);
       })

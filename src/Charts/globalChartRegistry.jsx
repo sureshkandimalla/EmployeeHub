@@ -9,6 +9,7 @@ import API_ENDPOINTS from "../config";
 import { formatCurrency } from "../Utils/CurrencyFormatter";
 import { formatMonthYear, parseLocalDateSafe } from "../Utils/dateFormat";
 import { TIME_RANGE_OPTIONS, DEFAULT_TIME_RANGE, getRangeBounds, isDateInRange } from "./timeRange";
+import { dedupeProjectRows } from "../Utils/projectRows";
 
 // Global, reusable chart widgets — each fetches its own data independently,
 // so it can be dropped into any page's useChartOverview(...) list regardless
@@ -599,6 +600,10 @@ const ActiveEmployeesByMonthWidget = React.forwardRef((props, ref) => {
 // ── Total Active Projects ───────────────────────────────────────────────────
 // A plain count of everything getProjects returns (not filtered to
 // status === "Active") — matches the Dashboard.jsx stat card this replaces.
+// getProjects is one row per (project, work order) — a project with several
+// work orders (e.g. one ending 9/30, its replacement starting 10/1) comes
+// back as two rows, so this dedupes to one row per project first (see
+// Utils/projectRows.js) rather than over-counting it.
 const TotalActiveProjectsWidget = React.forwardRef((props, ref) => {
   const [count, setCount] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -606,7 +611,7 @@ const TotalActiveProjectsWidget = React.forwardRef((props, ref) => {
   useEffect(() => {
     axios
       .get(API_ENDPOINTS.getProjects)
-      .then(({ data }) => setCount((data || []).length))
+      .then(({ data }) => setCount(dedupeProjectRows(data).length))
       .catch(() => setFailed(true));
   }, []);
 
@@ -688,6 +693,9 @@ const InvoicesVsBillsByProjectWidget = React.forwardRef((props, ref) => {
 // ── Bill Rate Breakdown ─────────────────────────────────────────────────────
 // Total bill rate across active projects, split by where it goes: Employee
 // Pay, Bean Net Internal, External expense, Internal expense (taxes).
+// Deduped to one row per project first (see Utils/projectRows.js) — a
+// project with several work orders would otherwise have its rate counted
+// once per work order.
 const BillRateBreakdownWidget = React.forwardRef((props, ref) => {
   const [slices, setSlices] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -696,7 +704,7 @@ const BillRateBreakdownWidget = React.forwardRef((props, ref) => {
     axios
       .get(API_ENDPOINTS.getProjects)
       .then(({ data }) => {
-        const activeRows = (data || []).filter((r) => (r.status || "").toUpperCase() === "ACTIVE");
+        const activeRows = dedupeProjectRows(data).filter((r) => (r.status || "").toUpperCase() === "ACTIVE");
         const totals = {
           employeePay: activeRows.reduce((sum, r) => sum + (r.employeePay || 0), 0),
           net: activeRows.reduce((sum, r) => sum + (r.net || 0), 0),

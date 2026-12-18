@@ -32,6 +32,7 @@ import {
 import { useLocation } from "react-router-dom";
 import API_ENDPOINTS, { employementTypeList, workingStatusList } from "../config";
 import { formatDateMDY } from "../Utils/dateFormat";
+import { dedupeProjectRows } from "../Utils/projectRows";
 import { LCA_FIELD_LABELS, VISA_FIELD_LABELS } from "../VisaDetails/visaConstants";
 import DocumentsPanel from "../Documents/DocumentsPanel";
 import "./EmployeeFullDetailsComponent.css";
@@ -243,7 +244,16 @@ const EmployeePersonnelFilePage = () => {
       .get(API_ENDPOINTS.projectsByEmployeeId(employee.employeeId))
       .then(({ data }) => {
         if (cancelled) return;
-        const list = data || [];
+        // projectsByEmployeeId is one row per (project, work order) — a
+        // project with several work orders (e.g. one ending 9/30, its
+        // replacement starting 10/1) comes back as two rows for the same
+        // projectId. Left as-is, the Project picker below would list that
+        // project twice (duplicate Select options, same value) and
+        // whichever row happened to come first in the response — not
+        // necessarily the one valid today — would decide which Start/End
+        // Date shows here. Dedupe to each project's one effective work
+        // order first (see Utils/projectRows.js).
+        const list = dedupeProjectRows(data || []);
         setProjects(list);
         const active = list.filter((p) => p.status === "Active");
         setSelectedProjectId((active[0] || list[0])?.projectId ?? null);

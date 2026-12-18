@@ -12,6 +12,8 @@ import API_ENDPOINTS from "../config";
 import AuthContext from "../Authentication/Context/AuthContext";
 import { canAccessEntity } from "../Utils/roleAccess";
 import { useNudgeResize } from "../Utils/useNudgeResize";
+import { dedupeProjectRows } from "../Utils/projectRows";
+import { todayLocalISO } from "../Utils/dateFormat";
 
 const { Panel } = Collapse;
 
@@ -59,7 +61,7 @@ const ProjectDashboard = () => {
 
   const processedData = useMemo(() => {
     if (!rowData) return {};
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayLocalISO();
     const isActive = ({ status }) => (status || "").toUpperCase() === "ACTIVE";
     const isYetToStart = ({ startDate }) => !!startDate && startDate > today;
     return {
@@ -76,15 +78,11 @@ const ProjectDashboard = () => {
   );
   const { settingsContent, contentNode } = useChartOverview(visibleProjectOverviewCharts);
 
-  const getFlattenedData = (data) => {
-    let updatedData = data.map((dataObj) => {
-      return { ...dataObj };
-
-      // return { ...dataObj,...dataObj.assignments[0],...dataObj.employee.firstName.value, ...dataObj.employee.employeeAssignments[0],...dataObj.customer,...dataObj.billRates[0] }
-    });
-    console.log(updatedData);
-    return updatedData || [];
-  };
+  // getProjects is one row per (project, work order), so a project with
+  // several work orders arrives as several rows — collapsed back to one row
+  // per project (its effective work order) before anything downstream counts,
+  // filters or totals them. See Utils/projectRows.js.
+  const getFlattenedData = (data) => dedupeProjectRows(data).map((dataObj) => ({ ...dataObj }));
 
   const fetchData = async () => {
     try {
