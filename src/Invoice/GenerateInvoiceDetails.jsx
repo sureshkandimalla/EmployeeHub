@@ -340,6 +340,7 @@ const GenerateInvoiceDetails = ({ url: propUrl, employeeIds: propEmployeeIds, mo
         headerClass: "ag-center-cols",
       },
       { headerName: "Employee Name", field: "employeeName", sortable: true, valueGetter: (params) => params.data?.employeeName },
+      { headerName: "Employee Email", field: "employeeEmail", sortable: true, valueGetter: (params) => params.data?.employeeEmail },
       {
         headerName: "Invoice Month",
         field: "invoiceMonth",

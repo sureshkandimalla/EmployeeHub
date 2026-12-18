@@ -36,9 +36,25 @@ export default function UnsubmittedTimesheets() {
 
   const fetchData = () => {
     setLoading(true);
-    axios
-      .get(API_ENDPOINTS.getMissingTimesheets)
-      .then((response) => setRows(response.data || []))
+    // GET /timesheets/missing doesn't carry a customer name itself (it's
+    // employee/project/month-shaped, not project-detail-shaped) — joining
+    // in getProjects' own customerName, keyed by projectId, is cheaper than
+    // a backend change for a single extra column.
+    Promise.all([
+      axios.get(API_ENDPOINTS.getMissingTimesheets).then((response) => response.data || []),
+      axios.get(API_ENDPOINTS.getProjects).then((response) => response.data || []),
+    ])
+      .then(([missing, projects]) => {
+        const customerNameByProjectId = new Map(
+          projects.map((p) => [p.projectId, p.customerName]),
+        );
+        setRows(
+          missing.map((row) => ({
+            ...row,
+            customerName: customerNameByProjectId.get(row.projectId) || "",
+          })),
+        );
+      })
       .catch((error) => console.error("Error fetching missing timesheets:", error))
       .finally(() => setLoading(false));
   };
@@ -75,6 +91,7 @@ export default function UnsubmittedTimesheets() {
     { field: "employeeId", headerName: "Employee ID", filter: "agSetColumnFilter", valueGetter: (params) => params.data?.employeeId },
     { field: "employeeEmail", headerName: "Employee Email", filter: "agSetColumnFilter", valueGetter: (params) => params.data?.employeeEmail },
     { field: "projectName", headerName: "Project", filter: "agSetColumnFilter", valueGetter: (params) => params.data?.projectName },
+    { field: "customerName", headerName: "Customer", filter: "agSetColumnFilter", valueGetter: (params) => params.data?.customerName },
     { field: "yearMonth", headerName: "Month", filter: "agSetColumnFilter", sort: "desc", valueGetter: (params) => params.data?.yearMonth },
     {
       field: "status",
