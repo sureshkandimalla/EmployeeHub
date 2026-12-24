@@ -368,15 +368,21 @@ const InvoiceDetails = ({ employeeId, projectId, customerId, statusFilter, isCol
     const rowId = params.data?.id;
     if (rowId === undefined || rowId === null) return;
 
-    if (params.column.colId === "hours") {
+    // Billing is editable so a rate that was wrong at the time this invoice
+    // was generated (Invoice.billing is a one-time snapshot of the
+    // project's Wage rate, not a live join — see Utils/projectRows.js's
+    // header comment for the same snapshot behavior on the project side)
+    // can actually be corrected here, same as Hours already could be.
+    if (params.column.colId === "hours" || params.column.colId === "billing") {
       const hours = Number(params.data.hours) || 0;
       const billing = Number(params.data.billing) || 0;
       params.data.total = hours * billing;
     }
 
     // Invoice PaidAmount tracks Invoice Amount minus Discounts — recomputed
-    // whenever either changes so it's always what would actually be paid.
-    if (params.column.colId === "hours" || params.column.colId === "discounts") {
+    // whenever any of Hours/Billing/Discounts changes so it's always what
+    // would actually be paid.
+    if (params.column.colId === "hours" || params.column.colId === "billing" || params.column.colId === "discounts") {
       const total = Number(params.data.total) || 0;
       const discounts = Number(params.data.discounts) || 0;
       params.data.invoicePaidAmount = Math.max(total - discounts, 0);
@@ -563,12 +569,24 @@ const InvoiceDetails = ({ employeeId, projectId, customerId, statusFilter, isCol
         filterParams: { valueFormatter: (params) => formatMonthYear(params.value) },
       },
       {
+        // Editable so a rate that was wrong when this invoice was generated
+        // (e.g. the project's bill rate got corrected afterward — Wage
+        // updates never reach already-created invoices, see
+        // ProjectsList.jsx/wagesById) can be fixed directly on the invoice
+        // that actually needs it, without touching every other invoice
+        // generated at the old rate. Recomputes Total/Invoice PaidAmount
+        // the same way editing Hours already did — see onCellValueChanged.
         headerName: "Billing",
         field: "billing",
         sortable: isSortable,
+        editable: editableUnlessPaid,
         aggFunc: "sum",
         valueFormatter: (params) => formatCurrency(params.value), // Format with dollar sign
         valueGetter: (params) => params.data?.billing,
+        valueSetter: (params) => {
+          params.data.billing = params.newValue;
+          return true;
+        },
         filterParams: { valueFormatter: (params) => formatCurrency(params.value) },
       },
       {
